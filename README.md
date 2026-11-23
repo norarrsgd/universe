@@ -212,7 +212,7 @@ Gravity gravity = await galaxy.Modify(models);
 
 `Atomic(...)` executes mixed create, replace, patch, and delete operations as one ACID transaction in a single logical partition. `Bulk()` applies the same operations across partitions; each partition chunk is transactional, but the overall execution can partially succeed. Neither new API requires `AllowBulkExecution`.
 
-One `Bulk()` builder accepts at most 1,000 operations across 100 logical partitions, and execution uses at most 16 fixed workers with four workers by default. `BulkExecutionOptions.MaxOperations` and `MaxPartitions` can impose lower per-execution limits. These library ceilings do not replace HTTP request or deserialization limits: applications must reject oversized requests and collections before constructing models or adding operations to a batch.
+One `Bulk()` builder accepts at most 1,000 operations across 100 logical partitions. `BulkExecutionOptions.MaxConcurrency` defaults to four workers, and execution caps higher requests at 16 workers. `MaxOperations` and `MaxPartitions` can impose lower per-execution limits. These library ceilings do not replace HTTP request or deserialization limits: applications must reject oversized requests and collections before constructing models or adding operations to a batch.
 
 ```csharp
 // Point reads now include an ETag. Replacements, patches, and deletes can require it.

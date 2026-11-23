@@ -77,7 +77,7 @@
             <summary>Gets or sets the maximum number of logical partitions accepted by this execution.</summary>
         </member>
         <member name="P:Universe.BulkExecutionOptions.MaxConcurrency">
-            <summary>Gets or sets the maximum number of logical partition pipelines executing at once.</summary>
+            <summary>Gets or sets the requested concurrency. Execution caps it at <see cref="F:Universe.BulkExecutionOptions.MaximumConcurrency"/>.</summary>
         </member>
         <member name="T:Universe.BulkExecutionResult`1">
             <summary>Result of a cross-partition bulk execution.</summary>

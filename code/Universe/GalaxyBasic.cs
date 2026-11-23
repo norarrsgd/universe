@@ -396,7 +396,8 @@ public class GalaxyBasic<T> : GalaxyCore, IGalaxyBasic<T> where T : class, ICosm
 
         try
         {
-            Task[] workers = Enumerable.Range(0, Math.Min(options.MaxConcurrency, partitionPipelines.Count))
+            int maxConcurrency = Math.Min(options.MaxConcurrency, BulkExecutionOptions.MaximumConcurrency);
+            Task[] workers = Enumerable.Range(0, Math.Min(maxConcurrency, partitionPipelines.Count))
                 .Select(_ => ProcessPartitionsAsync())
                 .ToArray();
             await Task.WhenAll(workers);
@@ -432,8 +433,8 @@ public class GalaxyBasic<T> : GalaxyCore, IGalaxyBasic<T> where T : class, ICosm
             throw new UniverseException($"Bulk batch operations must be between 1 and {BulkExecutionOptions.MaximumOperations}.");
         if (options.MaxPartitions < 1 || options.MaxPartitions > BulkExecutionOptions.MaximumPartitions)
             throw new UniverseException($"Bulk batch partitions must be between 1 and {BulkExecutionOptions.MaximumPartitions}.");
-        if (options.MaxConcurrency < 1 || options.MaxConcurrency > BulkExecutionOptions.MaximumConcurrency)
-            throw new UniverseException($"Bulk batch concurrency must be between 1 and {BulkExecutionOptions.MaximumConcurrency}.");
+        if (options.MaxConcurrency < 1)
+            throw new UniverseException("Bulk batch concurrency must be at least one.");
     }
 
     private static void ValidateAtomicOperations(IReadOnlyList<BatchOperation<T>> operations)

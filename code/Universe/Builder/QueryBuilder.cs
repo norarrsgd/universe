@@ -41,7 +41,7 @@ internal partial class UniverseBuilder : IDisposable
 
     private const int MaxCatalysts = 1024;
     private const int MaxRankExpressions = 64;
-    private const int MaxFullTextTerms = 64;
+    private const int MaxFullTextTerms = 128;
     private const int MaxTermBytes = 4096;
     private const int MaxQueryBytes = 256 * 1024;
     private const int MaxRankParameterBytes = 1024 * 1024;
@@ -441,8 +441,8 @@ internal partial class UniverseBuilder : IDisposable
                 if (catalyst.Operator is Q.Operator.FTScore or Q.Operator.FTContainsAll or Q.Operator.NotFTContainsAll or Q.Operator.FTContainsAny or Q.Operator.NotFTContainsAny
                     && catalyst.Value is string[] values)
                 {
-                    if (values.Length > MaxFullTextTerms || values.Length > MaxCatalysts - terms)
-                        throw new UniverseException($"Full-text searches support {MaxFullTextTerms} terms per expression and {MaxCatalysts} terms per query.");
+                    if (values.Length > MaxFullTextTerms - terms)
+                        throw new UniverseException($"Full-text searches support at most {MaxFullTextTerms} terms per query.");
                     terms += values.Length;
                     foreach (string term in values)
                     {
@@ -462,8 +462,8 @@ internal partial class UniverseBuilder : IDisposable
                     if (bytes > MaxTermBytes)
                         throw new UniverseException($"Full-text terms cannot exceed {MaxTermBytes} UTF-8 bytes.");
                     rankParameterBytes += bytes;
-                    if (++terms > MaxCatalysts)
-                        throw new UniverseException($"Full-text searches support at most {MaxCatalysts} terms per query.");
+                    if (++terms > MaxFullTextTerms)
+                        throw new UniverseException($"Full-text searches support at most {MaxFullTextTerms} terms per query.");
                 }
                 if (catalyst.Operator == Q.Operator.VectorDistance && catalyst.Value is float[] vector)
                 {

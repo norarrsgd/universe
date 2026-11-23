@@ -56,7 +56,7 @@ public sealed record BulkExecutionOptions
     /// <summary>Gets or sets the maximum number of logical partitions accepted by this execution.</summary>
     public int MaxPartitions { get; init; } = MaximumPartitions;
 
-    /// <summary>Gets or sets the maximum number of logical partition pipelines executing at once.</summary>
+    /// <summary>Gets or sets the requested concurrency. Execution caps it at <see cref="MaximumConcurrency"/>.</summary>
     public int MaxConcurrency { get; init; } = 4;
 }
 

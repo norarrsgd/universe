@@ -484,6 +484,8 @@ Nuances:
 
 Bulk modify mirrors bulk create with `ReplaceItem` operations and the same `AllowBulkExecution`, 2 MB, and 100-item limits.
 
+The separate `Bulk()` API caps each builder at 1,000 operations and 100 logical partitions. It runs each partition's transaction chunks in order, with at most 16 concurrent partition workers even when `BulkExecutionOptions.MaxConcurrency` requests more.
+
 ### Remove
 
 `Remove(id, string partitionKey)` uses a single string `PartitionKey`.
@@ -657,7 +659,7 @@ Important constraints:
 
 - Values must stay parameterized with `QueryDefinition.WithParameter`.
 - Identifiers are not parameters in Cosmos SQL, so they must be validated and bracket-formatted.
-- `ValidateIdentifier` rejects empty identifiers or path segments, SQL comment/statement separators, double quotes, closing brackets, excessive length, and control characters. Query construction caps clusters/catalysts/shaping fields at 1024, rank expressions at 64, full-text terms at 64 per expression and 1024 per query, each term at 4096 UTF-8 bytes, combined rank/full-text parameter bytes at 1 MiB, and generated SQL at 256 KiB. Projection nesting is limited to 32. Ordinary parameter objects remain unmodified and are not serialized to enforce these rank-specific budgets; see `docs/DECLARATIVE_QUERY_SYNTAX.md`.
+- `ValidateIdentifier` rejects empty identifiers or path segments, SQL comment/statement separators, double quotes, closing brackets, excessive length, and control characters. Query construction caps clusters/catalysts/shaping fields at 1024, rank expressions at 64, full-text terms at 128 total per query, each term at 4096 UTF-8 bytes, combined rank/full-text parameter bytes at 1 MiB, and generated SQL at 256 KiB. Projection nesting is limited to 32. Ordinary parameter objects remain unmodified and are not serialized to enforce these rank-specific budgets; see `docs/DECLARATIVE_QUERY_SYNTAX.md`.
 - Weighted RRF sort values are validated as numeric comma-separated content before being inserted into SQL.
 - `GenerateQuery` intentionally returns query text and parameters without executing the query.
 

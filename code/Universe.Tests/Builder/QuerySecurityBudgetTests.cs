@@ -72,7 +72,7 @@ public sealed class QuerySecurityBudgetTests
     }
 
     [Theory]
-    [InlineData(65, 1)]
+    [InlineData(129, 1)]
     [InlineData(1, 4097)]
     public void ExcessiveFullTextTerms_AreRejected(int count, int size)
     {
@@ -81,13 +81,39 @@ public sealed class QuerySecurityBudgetTests
         Assert.Throws<UniverseException>(() => builder.CreateQuery([new([new("content", terms, Operator: Q.Operator.FTScore)])], new(null, Top: 5)));
     }
 
-    [Fact]
-    public void OversizedTotalFullTextParameterBytes_AreRejected()
+    [Theory]
+    [InlineData(Q.Operator.FTContains)]
+    [InlineData(Q.Operator.FTContainsAny)]
+    public void FullTextTermLimit_AppliesAcrossClusters(Q.Operator extraOperator)
     {
         using UniverseBuilder builder = new();
-        string[] terms = Enumerable.Repeat(new string('x', 4096), 64).ToArray();
-        Catalyst[] catalysts = Enumerable.Range(0, 5).Select(index => new Catalyst($"content{index}", terms, Operator: Q.Operator.FTScore)).ToArray();
-        Assert.Throws<UniverseException>(() => builder.CreateQuery([new(catalysts)], new(null, Top: 5)));
+        Cluster[] clusters =
+        [
+            new([new("title", Enumerable.Repeat("term", 64).ToArray(), Operator: Q.Operator.FTScore)]),
+            new([new("content", Enumerable.Repeat("term", 63).ToArray(), Operator: Q.Operator.FTContainsAny),
+                new("content", "phrase", Operator: Q.Operator.FTContains)])
+        ];
+        builder.CreateQuery(clusters, new(null, Top: 5));
+
+        object extraTerm = extraOperator == Q.Operator.FTContains ? "extra" : new[] { "extra" };
+        Assert.Throws<UniverseException>(() => builder.CreateQuery(
+            [.. clusters, new([new("content", extraTerm, Operator: extraOperator)])], new(null, Top: 5)));
+    }
+
+    [Fact]
+    public void OversizedCombinedRankAndFullTextParameterBytes_AreRejected()
+    {
+        using UniverseBuilder builder = new();
+        string[] terms = Enumerable.Repeat(new string('x', 4096), 128).ToArray();
+        float[] vector = Enumerable.Repeat(float.MaxValue, 4096).ToArray();
+        Catalyst[] catalysts =
+        [
+            new("content", terms, Operator: Q.Operator.FTScore),
+            .. Enumerable.Range(0, 10).Select(index => new Catalyst($"vector{index}", vector, Operator: Q.Operator.VectorDistance))
+        ];
+
+        UniverseException exception = Assert.Throws<UniverseException>(() => builder.CreateQuery([new(catalysts)], new(null, Top: 5)));
+        Assert.Contains("byte total budget", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -109,9 +135,9 @@ public sealed class QuerySecurityBudgetTests
     public void FullTextBudgets_AcceptBoundaryCountsAndTermBytes()
     {
         using UniverseBuilder builder = new();
-        QueryDefinition terms = builder.CreateQuery([new([new("content", Enumerable.Repeat("term", 64).ToArray(), Operator: Q.Operator.FTScore)])], new(null, Top: 5));
+        QueryDefinition terms = builder.CreateQuery([new([new("content", Enumerable.Repeat("term", 128).ToArray(), Operator: Q.Operator.FTScore)])], new(null, Top: 5));
         QueryDefinition bytes = builder.CreateQuery([new([new("content", new[] { new string('x', 4096) }, Operator: Q.Operator.FTScore)])], new(null, Top: 5));
-        Assert.Equal(64, terms.GetQueryParameters().Count);
+        Assert.Equal(128, terms.GetQueryParameters().Count);
         Assert.Equal(4096, ((string)Assert.Single(bytes.GetQueryParameters()).Value).Length);
     }
 

@@ -326,8 +326,8 @@ public sealed class BatchExecutionTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(BulkExecutionOptions.MaximumConcurrency + 1)]
-    public async Task Bulk_RejectsConcurrencyOutsideHardLimits(int maxConcurrency)
+    [InlineData(-1)]
+    public async Task Bulk_RejectsNonPositiveConcurrency(int maxConcurrency)
     {
         InMemoryCosmosContainer<BatchEntity> container = new();
         TestGalaxy repository = CreateRepository(container);
@@ -339,6 +339,30 @@ public sealed class BatchExecutionTests
             TestContext.Current.CancellationToken));
 
         Assert.Empty(container.Executions);
+    }
+
+    [Theory(Timeout = 5000)]
+    [InlineData(1, 1)]
+    [InlineData(17, 16)]
+    public async Task Bulk_ClampsRequestedConcurrencyToTheWorkerLimit(int partitions, int expectedWorkers)
+    {
+        InMemoryCosmosContainer<BatchEntity> container = new()
+        {
+            ExecutionReleaseThreshold = expectedWorkers,
+            ExecutionDelay = TimeSpan.FromMilliseconds(50)
+        };
+        using TestGalaxy repository = CreateRepository(container);
+        BulkBatch<BatchEntity> batch = repository.Bulk();
+        for (int index = 0; index < partitions; index++)
+            batch.Create(Entity($"item-{index}", $"tenant-{index}", 1, "new"));
+
+        BulkExecutionResult<BatchEntity> result = await batch.ExecuteAsync(
+            new() { MaxConcurrency = 17 },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(partitions, result.SucceededCount);
+        Assert.Equal(expectedWorkers, container.MaxConcurrentExecutions);
     }
 
     [Fact]
