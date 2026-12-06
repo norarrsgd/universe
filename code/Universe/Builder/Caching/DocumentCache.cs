@@ -165,6 +165,13 @@ internal sealed class DocumentCache(DocumentCacheOptions options)
         CosmosSerializer serializer = null,
         bool normalize = false)
     {
+        // The fallback codec can clone read results but cannot normalize models for the SDK's serializer.
+        if (normalize && serializer is null)
+        {
+            Remove(key, scopeHash);
+            return;
+        }
+
         object valueToStore;
         int serializedBytes;
         try

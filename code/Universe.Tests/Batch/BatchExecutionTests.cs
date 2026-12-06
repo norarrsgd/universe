@@ -90,10 +90,8 @@ public sealed class BatchExecutionTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task BatchReplace_UpdatesOnlyMatchingClientCache(bool bulk, bool sameClient)
+    public async Task BatchReplace_WithoutExposedSerializer_InvalidatesOnlyMatchingClientCache(bool bulk, bool sameClient)
     {
-        using CosmosClient firstClient = new("https://localhost:8081", Convert.ToBase64String(new byte[64]));
-        using CosmosClient otherClient = new("https://localhost:8081", Convert.ToBase64String(new byte[64]));
         UniverseOptions options = new UniverseOptions().WithAutoProvisioning(false).WithDocumentCache();
         InMemoryCosmosContainer<BatchEntity> firstContainer = new();
         firstContainer.Seed(Entity("id", "tenant-1", 1, "first"));
@@ -103,6 +101,8 @@ public sealed class BatchExecutionTests
             secondContainer = new();
             secondContainer.Seed(Entity("id", "tenant-1", 2, "second"));
         }
+        using CosmosClient firstClient = new CosmosClientWithoutExposedSerializer(firstContainer);
+        using CosmosClient otherClient = new CosmosClientWithoutExposedSerializer(secondContainer);
         using TestGalaxy first = new(firstContainer, options, firstClient);
         using TestGalaxy second = new(secondContainer, options, sameClient ? firstClient : otherClient);
         await second.PointGet("id", "tenant-1");
@@ -115,7 +115,8 @@ public sealed class BatchExecutionTests
 
         (Gravity gravity, BatchEntity result) = await second.PointGet("id", "tenant-1");
         Assert.Equal(sameClient ? 9 : 2, result.Quantity);
-        Assert.Equal(0, gravity.RU);
+        Assert.Equal(sameClient ? 1 : 0, gravity.RU);
+        Assert.Equal(sameClient ? 2 : 1, secondContainer.ReadItemCalls);
     }
 
     [Fact]
