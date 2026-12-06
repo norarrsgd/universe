@@ -19,12 +19,38 @@ public sealed class DocumentCacheRepositoryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Create_CustomSerializerOmission_IsHonoredByCache(bool cloneDocuments)
+    public async Task Create_WithoutExposedSerializer_FillsPointCacheFromRead(bool cloneDocuments)
+    {
+        QueryTestContainer container = new() { ReadItemResult = Entity("persisted") };
+        using CosmosClient client = new CosmosClientWithoutExposedSerializer(container);
+        using TestGalaxy repository = new(
+            container,
+            new UniverseOptions().WithAutoProvisioning(false).WithDocumentCache(cloneDocuments: cloneDocuments),
+            client: client);
+        CacheEntity submitted = Entity("submitted");
+
+        await repository.CreateEntity(submitted);
+        (Gravity first, CacheEntity stored) = await repository.PointGet(submitted.id, submitted.TenantId);
+        (Gravity second, CacheEntity cached) = await repository.PointGet(submitted.id, submitted.TenantId);
+
+        Assert.Equal(1, container.ReadItemCalls);
+        Assert.Equal(9.5, first.RU);
+        Assert.Equal("persisted", stored.Name);
+        Assert.Equal(0, second.RU);
+        Assert.Equal(stored.Name, cached.Name);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Create_SerializerOmission_IsHonoredByCache(bool cloneDocuments, bool useCustomSerializer)
     {
         QueryTestContainer container = new();
         CacheEntity submitted = Entity("created");
         submitted.TransientSecret = "cache-must-not-return-this";
-        using CosmosClient client = CreateClient(serializer: new OmitTransientSecretSerializer());
+        using CosmosClient client = CreateClient(serializer: useCustomSerializer ? new OmitTransientSecretSerializer() : null);
         using TestGalaxy repository = new(
             container,
             new UniverseOptions().WithAutoProvisioning(false).WithDocumentCache(cloneDocuments: cloneDocuments),
@@ -341,23 +367,27 @@ public sealed class DocumentCacheRepositoryTests
         Assert.Equal(1, container.QueryCalls);
     }
 
-    [Fact]
-    public async Task Modify_UpdatesPointReadCache()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Modify_WithoutExposedSerializer_CachesOnlyPersistedResult(bool returnsContent)
     {
         QueryTestContainer container = new()
         {
             ReadItemResult = new CacheEntity { id = "id-1", TenantId = "tenant-1", Name = "before" },
-            ReplaceItemResult = new CacheEntity { id = "id-1", TenantId = "tenant-1", Name = "after" }
+            ReplaceItemResult = returnsContent ? Entity("persisted") : null
         };
-        TestGalaxy repo = new(container, new UniverseOptions().WithAutoProvisioning(false).WithDocumentCache());
+        using CosmosClient client = new CosmosClientWithoutExposedSerializer(container);
+        using TestGalaxy repo = new(container, new UniverseOptions().WithAutoProvisioning(false).WithDocumentCache(), client: client);
 
         await repo.PointGet("id-1", "tenant-1");
-        await repo.ModifyEntity(new CacheEntity { id = "id-1", TenantId = "tenant-1", Name = "after" });
+        await repo.ModifyEntity(Entity("submitted"));
+        container.ReadItemResult = Entity("persisted");
         (Gravity gravity, CacheEntity cached) = await repo.PointGet("id-1", "tenant-1");
 
-        Assert.Equal(0, gravity.RU);
-        Assert.Equal("after", cached.Name);
-        Assert.Equal(1, container.ReadItemCalls);
+        Assert.Equal("persisted", cached.Name);
+        Assert.Equal(returnsContent ? 0 : 9.5, gravity.RU);
+        Assert.Equal(returnsContent ? 1 : 2, container.ReadItemCalls);
     }
 
     [Fact]
@@ -443,6 +473,7 @@ public sealed class DocumentCacheRepositoryTests
 
         public string Name { get; set; }
 
+        [Newtonsoft.Json.JsonIgnore]
         public string TransientSecret { get; set; }
     }
 
